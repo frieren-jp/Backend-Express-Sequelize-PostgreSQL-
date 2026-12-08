@@ -1,0 +1,429 @@
+{
+  "info": {
+    "name": "Market API — PostgreSQL",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:5190"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Login",
+      "item": [
+        {
+          "name": "Existing login",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"login\":\"client1\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 Existing login\", () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().role).to.eql('client');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown login",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"login\":\"missing\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 Unknown login\", () => pm.response.to.have.status(404));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Catalog",
+      "item": [
+        {
+          "name": "All categories",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/categories",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 All categories\", () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json()).to.have.lengthOf(4);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search, category and descending price",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products?search=%D0%9A%D0%A0%D0%9E%D0%A1%D0%A1%D0%9E%D0%92%D0%9A%D0%98&categoryId=1&sort=price_desc",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 Search, category and descending price\", () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json();",
+                  "pm.test(\"Two matching shoes, highest final price first\", () => {pm.expect(rows.map(p=>p.id)).to.eql([4,1]); pm.expect(rows.every(p=>p.category.id===1)).to.eql(true);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Create",
+      "item": [
+        {
+          "name": "Initial stock and price",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 Initial stock and price\", () => pm.response.to.have.status(200));",
+                  "const p=pm.response.json();",
+                  "pm.collectionVariables.set('stock',p.stock);",
+                  "pm.collectionVariables.set('price',p.finalPrice);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Order two pairs",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/orders",
+            "header": [
+              {
+                "key": "x-user-id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"productId\":1,\"quantity\":2}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Order two pairs\", () => pm.response.to.have.status(201));",
+                  "const o=pm.response.json();",
+                  "pm.collectionVariables.set('orderId',o.id);",
+                  "pm.test(\"Total includes current discount\",()=>pm.expect(Number(o.totalPrice)).to.eql(2*Number(pm.collectionVariables.get('price'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stock decreased by two",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 Stock decreased by two\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Stock debited\",()=>pm.expect(pm.response.json().stock).to.eql(Number(pm.collectionVariables.get('stock'))-2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Excess quantity",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/orders",
+            "header": [
+              {
+                "key": "x-user-id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"productId\":1,\"quantity\":999999}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 Excess quantity\", () => pm.response.to.have.status(400));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Cancel",
+      "item": [
+        {
+          "name": "Cancel order",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "header": [
+              {
+                "key": "x-user-id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"cancelled\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 Cancel order\", () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().status).to.eql('cancelled');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel again",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "header": [
+              {
+                "key": "x-user-id",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"cancelled\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 Cancel again\", () => pm.response.to.have.status(400));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stock restored once",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 Stock restored once\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Original stock restored\",()=>pm.expect(pm.response.json().stock).to.eql(Number(pm.collectionVariables.get('stock'))));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Access",
+      "item": [
+        {
+          "name": "Missing identity",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/orders",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 Missing identity\", () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Client only sees own orders",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/orders",
+            "header": [
+              {
+                "key": "x-user-id",
+                "value": "1"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 Client only sees own orders\", () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().every(o=>o.user.id===1 && o.product.id===o.productId)).to.eql(true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager cannot delete",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "header": [
+              {
+                "key": "x-user-id",
+                "value": "3"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403 Manager cannot delete\", () => pm.response.to.have.status(403));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin deletes order",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "header": [
+              {
+                "key": "x-user-id",
+                "value": "4"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 Admin deletes order\", () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().deleted).to.eql(true);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
